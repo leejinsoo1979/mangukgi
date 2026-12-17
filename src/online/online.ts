@@ -107,16 +107,39 @@ addEventListener('message', e => {
   if (e.origin === location.origin && e.data?.s88login) { if (dlg.open) render(); else openRanking(); }
 });
 
-/* The operator, once: open the site with #admin=<ADMIN_TOKEN> after loading the board data, and the board program
-   stored in this browser goes to the server so it can check scores. */
+/* The owner's own devices. Open the site once with #admin=<ADMIN_TOKEN> on each device:
+   - if this browser already has the board data, it goes to the owner's server (once);
+   - if it has none, it comes from the owner's server, so the game starts without picking a file.
+   The token stays in this browser only. Players without it never receive the board data. */
+const ADMIN_KEY = 's88admin';
 const adm = location.hash.match(/^#admin=(.+)$/);
-if (adm) {
-  history.replaceState(null, '', location.pathname + location.search);
-  addEventListener('s88rom', async e => {
-    const program = (e as CustomEvent<Uint8Array>).detail;
-    try { await api('/api/rom', {method: 'POST', headers: {'x-admin-token': decodeURIComponent(adm[1])}, body: program as unknown as BodyInit}); alert('서버에 원본 기판 프로그램을 올렸어요. 이제 점수 등록이 돼요.'); }
-    catch (err) { alert('올리지 못했어요: ' + (err as Error).message); }
-  }, {once: true});
+if (adm) { try { localStorage.setItem(ADMIN_KEY, decodeURIComponent(adm[1])); } catch {} history.replaceState(null, '', location.pathname + location.search); }
+const adminToken = () => { try { return localStorage.getItem(ADMIN_KEY); } catch { return null; } };
+const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+
+let fromServer = false;
+addEventListener('s88rom', async e => {
+  const token = adminToken(); if (!token || !adm || fromServer) return;
+  const set = (e as CustomEvent<Record<string, Uint8Array>>).detail;
+  const parts = Object.fromEntries(Object.entries(set).map(([k, v]) => [k, b64(v)]));
+  try { await api('/api/rom', {method: 'POST', headers: {'content-type': 'application/json', 'x-admin-token': token}, body: JSON.stringify({parts})}); toast('원본을 내 서버에 보관했어요. 이제 다른 기기에서도 관리자 링크로 한 번만 열면 바로 시작돼요.'); }
+  catch (err) { toast('원본을 서버에 올리지 못했어요: ' + (err as Error).message); }
+}, {once: true});
+
+addEventListener('s88norom', async () => {
+  const token = adminToken(); if (!token) return;
+  try {
+    const r = await api<{parts: Record<string, string> | null}>('/api/rom', {headers: {'x-admin-token': token}});
+    if (!r.parts) { toast('서버에 보관된 원본이 아직 없어요. 원본 파일을 한 번 넣어 주세요.'); return; }
+    const set = Object.fromEntries(Object.entries(r.parts).map(([k, v]) => [k, Uint8Array.from(atob(v), c => c.charCodeAt(0))]));
+    fromServer = true;
+    await (window as unknown as {__s88useRom: (p: Record<string, Uint8Array>) => Promise<void>}).__s88useRom(set);
+  } catch (err) { toast('서버에서 원본을 받지 못했어요: ' + (err as Error).message); }
+});
+
+function toast(text: string) {
+  const t = el('div', 'stoast', text); document.body.append(t);
+  setTimeout(() => t.remove(), 6000);
 }
 
 /* back from a login page */

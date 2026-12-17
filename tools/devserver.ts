@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFileSync, existsSync} from 'node:fs';
 import {join, extname} from 'node:path';
 import {PGlite} from '@electric-sql/pglite';
-import {parseRomFile, PARTS} from '../src/emu/rom';
+import {parseRomFile} from '../src/emu/rom';
 
 process.env.SESSION_SECRET ??= 'dev-secret-dev-secret-dev-secret-0001';
 process.env.ADMIN_TOKEN ??= 'dev-admin-token-0001';
@@ -24,7 +24,7 @@ const routes: Record<string, any> = {
 
 const pg = new PGlite();
 useDb({query: async (t, p = []) => (await pg.query(t, p as any[])).rows as any[]});
-if (process.env.S88_ROM) await saveRom(process.env.ADMIN_TOKEN!, (await parseRomFile(new Uint8Array(readFileSync(process.env.S88_ROM))))[PARTS[0]]);
+if (process.env.S88_ROM && !process.env.EMPTY) { const set = await parseRomFile(new Uint8Array(readFileSync(process.env.S88_ROM))); await saveRom(process.env.ADMIN_TOKEN!, Object.fromEntries(Object.entries(set).map(([k, v]) => [k, Buffer.from(v).toString('base64')]))); }
 
 const port = Number(process.argv[2] ?? 8790), dist = join(import.meta.dirname, '..', 'dist');
 const TYPES: Record<string, string> = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json'};

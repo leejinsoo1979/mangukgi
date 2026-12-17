@@ -22,7 +22,8 @@ useDb({query: async (t, p = []) => (await pg.query(t, p as any[])).rows as any[]
 
 const path = process.env.S88_ROM ?? process.argv[2];
 if (!path) { console.log('S88_ROM이 없어 건너뜀'); process.exit(0); }
-const program = (await parseRomFile(new Uint8Array(readFileSync(path))))[PARTS[0]];
+const romSet = await parseRomFile(new Uint8Array(readFileSync(path))), program = romSet[PARTS[0]];
+const partsB64 = JSON.stringify({parts: Object.fromEntries(Object.entries(romSet).map(([k, v]) => [k, Buffer.from(v).toString('base64')]))});
 
 const U = 'https://mangukgi.test';
 const call = async (fn: (r: Request) => Promise<Response>, path: string, init: RequestInit = {}) => {
@@ -40,12 +41,16 @@ r = await call(kakao.GET, '/api/auth/kakao');
 expect('kakao: 로그인 페이지로 보냄', r.status === 302 && (r.headers.get('location') ?? '').startsWith('https://kauth.kakao.com/oauth/authorize'), r.headers.get('location'));
 
 /* 2. ROM: refused without the admin token, accepted with it */
-r = await call(rom.POST, '/api/rom', {method: 'POST', body: program as any, headers: {'x-admin-token': 'wrong-token-wrong-tok'}});
+r = await call(rom.POST, '/api/rom', {method: 'POST', body: partsB64, headers: {'x-admin-token': 'wrong-token-wrong-tok'}});
 expect('rom: 토큰 틀리면 거절', r.status === 403, r);
-r = await call(rom.POST, '/api/rom', {method: 'POST', body: program as any, headers: {'x-admin-token': process.env.ADMIN_TOKEN!}});
+r = await call(rom.POST, '/api/rom', {method: 'POST', body: partsB64, headers: {'x-admin-token': process.env.ADMIN_TOKEN!}});
 expect('rom: 관리자 업로드', r.status === 200, r);
 r = await call(rom.GET, '/api/rom');
-expect('rom: 준비됨', r.body?.ready === true, r);
+expect('rom: 준비됨, 일반 요청엔 원본 안 줌', r.body?.ready === true && !('parts' in r.body), r);
+r = await call(rom.GET, '/api/rom', {headers: {'x-admin-token': 'wrong-token-wrong-tok'}});
+expect('rom: 틀린 토큰엔 원본 안 줌', r.status === 403, r.status);
+r = await call(rom.GET, '/api/rom', {headers: {'x-admin-token': process.env.ADMIN_TOKEN!}});
+expect('rom: 관리자 기기엔 원본 전체', r.status === 200 && Object.keys(r.body?.parts ?? {}).length === 10, Object.keys(r.body ?? {}));
 
 /* 3. play until the session is ahead (won more than it keyed in) */
 function play(seed: number) {

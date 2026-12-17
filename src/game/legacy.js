@@ -194,7 +194,7 @@ const check=checkRom;
 const db=(mode,fn)=>new Promise((res,rej)=>{try{const q=indexedDB.open('seoul88-local',1);q.onupgradeneeded=()=>q.result.createObjectStore('rom');
  q.onsuccess=()=>{const tx=q.result.transaction('rom',mode),r=fn(tx.objectStore('rom'));tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)};q.onerror=()=>rej(q.error)}catch(e){rej(e)}});
 let rom=null;
-function ready(r){rom=r;dispatchEvent(new CustomEvent('s88rom',{detail:r[PARTS[0]]}));$('lt').textContent='버전을 고르세요';$('lp').textContent='클래식은 원본 기판 화면과 소리 그대로, 리마스터는 라스베이거스 스타일 새 화면과 새 효과음, 3D 오락실은 오락기 앞에 앉아 브라운관으로 하는 클래식이에요. 게임 중에도 아래 화면 버튼으로 바꿀 수 있어요.';$('pick').hidden=true;$('modes').hidden=false;$(want3d?'goA':mode==='classic'?'goC':'goR').focus();titleReady()}
+function ready(r){rom=r;dispatchEvent(new CustomEvent('s88rom',{detail:r}));$('lt').textContent='버전을 고르세요';$('lp').textContent='클래식은 원본 기판 화면과 소리 그대로, 리마스터는 라스베이거스 스타일 새 화면과 새 효과음, 3D 오락실은 오락기 앞에 앉아 브라운관으로 하는 클래식이에요. 게임 중에도 아래 화면 버튼으로 바꿀 수 있어요.';$('pick').hidden=true;$('modes').hidden=false;$(want3d?'goA':mode==='classic'?'goC':'goR').focus();titleReady()}
 function fitCanvas(){if(mode==='classic'){if(C.width!==2048){C.width=2048;C.height=1536}C.style.aspectRatio='4/3'}else{if(C.width!==2560){C.width=2560;C.height=1440}C.style.aspectRatio='16/9'}}
 function setMode(v){const a=v==='arcade';if(a)v='classic';if(v==='classic'&&M){try{spinStop()}catch(_){}try{musicStop()}catch(_){}}mode=v;fitCanvas();try{localStorage.setItem('s88mode',a?'arcade':v)}catch(_){}
  $('bMode').textContent='화면: '+(a?'3D 오락실':v==='classic'?'클래식':'리마스터');if(a)enter3d();else if(view3d)exit3d()}
@@ -247,7 +247,9 @@ new MutationObserver(()=>{if(titleOn&&$('tModes').hidden&&$('lmsg').textContent)
 $('tC').onclick=()=>{leaveTitle();$('goC').click()};$('tR').onclick=()=>{leaveTitle();$('goR').click()};
 $('tA').onclick=()=>{titleOn=false;document.body.classList.remove('title');Arcade3D.setTitle(false);$('goA').click()};
 try{const t=document.createElement('canvas');if(Arcade3D&&(t.getContext('webgl2')||t.getContext('webgl')))startTitle()}catch(_){}
-(async()=>{const r=await recall();if(r)ready(r)})();
+(async()=>{const r=await recall();if(r)ready(r);else dispatchEvent(new Event('s88norom'))})();
+/* the owner's own devices: board data fetched from the owner's server (src/online) */
+window.__s88useRom=async parts=>{const r=check(parts);await remember(r);ready(r)};
 
 function prep(r){if(fg)return;fg=decode(r[PARTS[1]]);reels=decode(r[PARTS[2]]);pal=[new Uint32Array(256),new Uint32Array(256)];
  for(let k=0;k<2;k++)for(let i=0;i<256;i++)pal[k][i]=0xff000000|(r[PARTS[3+3*k]][i]*17)|(r[PARTS[4+3*k]][i]*17<<8)|(r[PARTS[5+3*k]][i]*17<<16);

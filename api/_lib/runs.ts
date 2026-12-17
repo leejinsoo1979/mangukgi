@@ -2,6 +2,7 @@
 import {timingSafeEqual} from 'node:crypto';
 import {scoreSession, type PlayLog} from '../../src/emu/seoul88.js';
 import {getDb} from './db.js';
+import {checkRom, PARTS, type RomSet} from '../../src/emu/rom.js';
 import {HttpError} from './http.js';
 import type {User} from './session.js';
 
@@ -24,16 +25,34 @@ async function loadRom(): Promise<Uint8Array> {
   return program = new Uint8Array(Buffer.from(r.program, 'base64'));
 }
 
-export async function saveRom(token: string | null, bytes: Uint8Array) {
+export function isAdmin(token: string | null): boolean {
   const want = process.env.ADMIN_TOKEN;
   if (!want || want.length < 16) throw new HttpError(503, 'ADMIN_TOKEN이 설정되지 않았어요.');
-  if (!token || token.length !== want.length || !timingSafeEqual(Buffer.from(token), Buffer.from(want))) throw new HttpError(403, '관리자만 올릴 수 있어요.');
-  /* the Seoul 88 program: 64 KB with the baked-in DIPSW5 value at its two known places */
-  if (bytes.length !== 65536 || bytes[0x1261] !== 0xe6 || bytes[0x1880] !== 0xe6) throw new HttpError(400, 'Seoul 88 기판 프로그램(am27c512.u02, 64KB)이 아니에요.');
+  return !!token && token.length === want.length && timingSafeEqual(Buffer.from(token), Buffer.from(want));
+}
+
+/** The owner stores their board data once. The program is used to replay sessions; the whole set goes back only to
+ *  requests that carry the admin token (the owner's own devices), never to players. */
+export async function saveRom(token: string | null, parts: Record<string, string>) {
+  if (!isAdmin(token)) throw new HttpError(403, '관리자만 올릴 수 있어요.');
+  let set: RomSet;
+  try { set = checkRom(Object.fromEntries(PARTS.map(n => [n, new Uint8Array(Buffer.from(String(parts?.[n] ?? ''), 'base64'))]))); }
+  catch (e) { throw new HttpError(400, (e as Error).message); }
+  const prog = set[PARTS[0]];
+  /* the Seoul 88 program: the baked-in DIPSW5 value sits at its two known places */
+  if (prog[0x1261] !== 0xe6 || prog[0x1880] !== 0xe6) throw new HttpError(400, 'Seoul 88 기판 프로그램이 아니에요.');
   const db = await getDb();
-  await db.query(`insert into s88_rom (id, program) values (1, $1) on conflict (id) do update set program = excluded.program, uploaded_at = now()`,
-    [Buffer.from(bytes).toString('base64')]);
+  await db.query(`insert into s88_rom (id, program, parts) values (1, $1, $2)
+                  on conflict (id) do update set program = excluded.program, parts = excluded.parts, uploaded_at = now()`,
+    [Buffer.from(prog).toString('base64'), JSON.stringify(parts)]);
   program = null;
+}
+
+export async function ownerRom(token: string | null): Promise<Record<string, string> | null> {
+  if (!isAdmin(token)) throw new HttpError(403, '관리자만 받을 수 있어요.');
+  const db = await getDb();
+  const [r] = await db.query<{parts: string | null}>(`select parts from s88_rom where id = 1`);
+  return r?.parts ? JSON.parse(r.parts) : null;
 }
 
 function checkLog(x: unknown): PlayLog {

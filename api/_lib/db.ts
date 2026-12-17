@@ -33,6 +33,8 @@ const SCHEMA = [
      keyed_in int not null, frames int not null, hash text not null, created_at timestamptz not null default now(),
      unique (user_id, hash))`,
   `create index if not exists s88_runs_score on s88_runs (score desc, created_at)`,
+  /* all parts, for the owner's own devices only */
+  `alter table s88_rom add column if not exists parts text`,
 ];
 
 async function migrate(d: Db) { for (const q of SCHEMA) await d.query(q); }
