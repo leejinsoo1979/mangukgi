@@ -8,7 +8,13 @@ Z80 에뮬레이터가 원본 기판 프로그램을 그대로 돌리고, 그 �
 
 ## 실행
 
-`index.html`을 브라우저로 열고 원본 데이터 파일을 불러오면 시작 화면이 떠요.
+```sh
+npm install
+npm run dev      # 개발 서버
+npm run build    # dist/index.html 한 파일로 빌드 (이 파일만 열어도 실행돼요)
+```
+
+처음 열 때 원본 데이터 파일을 불러오면 시작 화면이 떠요.
 
 - **클래식**: 원본 화면과 소리 그대로
 - **리마스터**: 새로 그린 화면과 효과음 (게임 진행은 원본 그대로)
@@ -36,24 +42,28 @@ Z80 에뮬레이터가 원본 기판 프로그램을 그대로 돌리고, 그 �
 - 이 기판은 홀짝 난이도(DIPSW5)를 프로그램 안에 `VERY DIFFICULT`로 고정해 두었어요. 여기서는 `NORMAL`로 바꿔서 돌려요.
 - 기판은 받은 돈과 내준 점수를 장부로 따로 적고, 장부상 여유가 없으면 홀짝을 일부러 지게 해요. 갓 지운 기판은 장부가 0이라 홀짝을 하나도 이길 수 없어서, 오락실에서 한동안 돌던 기계처럼 장부를 채운 상태로 시작해요.
 
-## 빌드
+## 점수 검증 (서버용)
 
-`index.html`은 `build/base.html`에 `build/wire.py`의 패치를 차례로 적용하고, `arcade3d/`의 3D 화면 번들을 넣어 만들어요.
+기판 에뮬레이터(`src/emu`)는 화면 코드와 분리된 TypeScript 모듈이라 브라우저와 서버(Node)에서 똑같이 돌아요.
+게임은 플레이하는 동안 기판 입력을 프레임 단위로 기록하고, 서버는 그 기록을 새 기판에서 다시 돌려 점수가 맞는지 확인해요. 같은 입력이면 메모리 전체가 한 바이트도 다르지 않게 나와요.
 
 ```sh
-./build/build.sh
+S88_ROM=<원본 파일> npm run selftest              # 정해진 40판을 녹화하고 다시 돌려 비교
+npm run replay -- <원본 파일> <세션 JSON>         # 게임에서 내보낸 세션 검증
 ```
 
-필요한 것: Node.js(npm), Python 3
+브라우저 콘솔에서 `__s88log()`로 지금 세션(`{log, credits}`)을 꺼낼 수 있어요.
 
 ## 폴더
 
 ```
-index.html          빌드된 게임 (이 파일 하나로 실행)
-arcade3d/           3D 오락실 화면 (three.js) 소스, 직접 만든 캐비닛 모델과 텍스처
-build/base.html     3D 연결 전 기본 페이지
-build/wire.py       base.html에 적용하는 패치 모음
-build/build.sh      전체 빌드
+index.html            페이지 뼈대
+src/main.ts           진입점
+src/emu/              기판: Z80 코어, Seoul88 보드, 원본 불러오기, 기록과 재생 (DOM 없음, 서버와 공용)
+src/game/legacy.js    화면, 소리, 조작, 시작 화면 (한 파일 버전에서 옮겨 온 코드, 차례로 TypeScript 모듈로 나눌 예정)
+src/arcade3d/         3D 오락실 (three.js), 직접 만든 캐비닛 모델과 텍스처
+src/styles.css        스타일
+tools/                selftest, replay
 ```
 
 ## 라이선스
