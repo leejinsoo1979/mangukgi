@@ -9,12 +9,16 @@
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "replay": "tsx tools/replay.ts",
-    "selftest": "tsx tools/selftest.ts"
+    "selftest": "tsx tools/selftest.ts",
+    "apitest": "tsx tools/apitest.ts",
+    "devserver": "tsx tools/devserver.ts"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^26.6.12",
     "@types/three": "^0.170.0",
     "tsx": "^4.23.16",

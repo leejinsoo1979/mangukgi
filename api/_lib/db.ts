@@ -1,0 +1,38 @@
+/* Database: Neon Postgres in production (DATABASE_URL, set by Vercel's Neon integration), PGlite in local tests. */
+import {neon} from '@neondatabase/serverless';
+import {HttpError} from './http.js';
+
+export interface Db { query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>; }
+
+let db: Db | null = null;
+let ready: Promise<void> | null = null;
+
+/** Tests hand in their own database. */
+export function useDb(d: Db) { db = d; ready = null; }
+
+export async function getDb(): Promise<Db> {
+  if (!db) {
+    const url = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
+    if (!url) throw new HttpError(503, '랭킹 DB가 아직 연결되지 않았어요.');
+    const sql = neon(url);
+    db = {query: async <T>(text: string, params: unknown[] = []) => (await sql.query(text, params)) as T[]};
+  }
+  ready ??= migrate(db);
+  await ready;
+  return db;
+}
+
+const SCHEMA = [
+  `create table if not exists s88_users (
+     id bigserial primary key, provider text not null, provider_id text not null, name text not null,
+     created_at timestamptz not null default now(), unique (provider, provider_id))`,
+  /* the operator's own board program, for replaying sessions; never sent to players */
+  `create table if not exists s88_rom (id int primary key, program text not null, uploaded_at timestamptz not null default now())`,
+  `create table if not exists s88_runs (
+     id bigserial primary key, user_id bigint not null references s88_users(id), score int not null, credits int not null,
+     keyed_in int not null, frames int not null, hash text not null, created_at timestamptz not null default now(),
+     unique (user_id, hash))`,
+  `create index if not exists s88_runs_score on s88_runs (score desc, created_at)`,
+];
+
+async function migrate(d: Db) { for (const q of SCHEMA) await d.query(q); }

@@ -3,7 +3,7 @@
    S88_ROM=<seoul88.zip or HTML> npm run selftest */
 import {readFileSync} from 'node:fs';
 import {parseRomFile, PARTS} from '../src/emu/rom';
-import {Seoul88, replay, ramHash, type InputKey} from '../src/emu/seoul88';
+import {Seoul88, replay, ramHash, scoreSession, type InputKey} from '../src/emu/seoul88';
 
 const path = process.env.S88_ROM ?? process.argv[2];
 if (!path) { console.log('S88_ROM이 없어 건너뜀 (원본 파일 경로를 주면 실행돼요)'); process.exit(0); }
@@ -32,6 +32,7 @@ for (let g = 0; g < 40; g++) {
 const again = replay(program, live.log!);
 const a = {frames: live.frame, credits: live.credits, hash: ramHash(live)};
 const b = {frames: again.frame, credits: again.credits, hash: ramHash(again)};
-const ok = a.frames === b.frames && a.credits === b.credits && a.hash === b.hash;
-console.log(JSON.stringify({live: a, replay: b, ports: live.log!.ports.length, stops: live.log!.stops.length, ok}));
+const sc = scoreSession(program, live.log!);
+const ok = a.frames === b.frames && a.credits === b.credits && a.hash === b.hash && sc.hash === a.hash && live.keyedIn === sc.keyedIn;
+console.log(JSON.stringify({live: a, replay: b, score: sc.score, keyedIn: sc.keyedIn, net: live.net, ports: live.log!.ports.length, stops: live.log!.stops.length, ok}));
 process.exit(ok ? 0 : 1);

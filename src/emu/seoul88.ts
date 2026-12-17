@@ -41,7 +41,8 @@ const WUP_AT = [0x1261, 0x1880], WUP_ROM = 0xe6, WUP_NORMAL = 0x66;
 /* A wiped board has taken no money, so its payout pool (0xF8C3, worked out on every HOLD start as 50% of the money
    keyed in minus the credits held) stays 0 and it loses every double-up on purpose. A cabinet that has been running
    in an arcade has 1,000,000 credits keyed in (0xF815) and the pool the board itself works out from that. */
-const BOOKS_AT = 100;
+const BOOKS_AT = 100, SEED_KEYIN = 1_000_000;
+const bcd6 = (m: Uint8Array, a: number) => parseInt(Array.from(m.slice(a, a + 6), v => v.toString(16).padStart(2, '0')).join(''), 10) || 0;
 
 export class Seoul88 {
   readonly mem = new Uint8Array(65536);
@@ -56,6 +57,9 @@ export class Seoul88 {
   readonly arcade: boolean;
   log: PlayLog | null;
   private last = [-1, -1, -1];
+  private seeded = 0;
+  /** best net winnings so far, sampled exactly as scoreSession() does (recording boards only) */
+  peakNet = 0;
 
   constructor(program: Uint8Array, opts: BoardOptions = {}) {
     this.mem.set(program);
@@ -89,7 +93,7 @@ export class Seoul88 {
     let n = 0;
     while (this.cyc < 100000 && n++ < 40000) this.cyc += this.cpu.run_instruction();
     this.frame++;
-    if (this.log) this.log.frames = this.frame;
+    if (this.log) { this.log.frames = this.frame; if (this.frame % 6 === 0) { const n = this.net; if (n > this.peakNet) this.peakNet = n; } }
   }
 
   /** START while the reels spin: bring each spinning reel's stop counter close, so it slows to a stop soon.
@@ -103,16 +107,21 @@ export class Seoul88 {
   private seedBooks() {
     const zero = (a: number) => this.mem.slice(a, a + 6).every(v => !v);
     if (!zero(0xf815)) return;
+    this.seeded = SEED_KEYIN;
     [0, 0, 1, 0, 0, 0].forEach((v, i) => this.mem[0xf815 + i] = v);
     if (zero(0xf8c0)) [0, 0, 0, 0x49, 0x70, 0].forEach((v, i) => this.mem[0xf8c0 + i] = v);
   }
 
   get credits() { const m = this.mem; return parseInt((m[0xf800] * 65536 + m[0xf801] * 256 + m[0xf802]).toString(16), 10) || 0; }
   get bet() { return bcd(this.mem[0xf8a1]); }
+  /** Credits keyed in this session (the +100 button), without the arcade books seeded at power-on. */
+  get keyedIn() { return bcd6(this.mem, 0xf815) - this.seeded; }
+  /** What the player has won so far: credits held minus credits keyed in. Free +100 credits never raise it. */
+  get net() { return this.credits - this.keyedIn; }
 }
 
 /** Run a recorded session again from power-on. Same board code, same inputs, same frames: same result. */
-export function replay(program: Uint8Array, log: PlayLog): Seoul88 {
+export function replay(program: Uint8Array, log: PlayLog, onFrame?: (m: Seoul88) => void): Seoul88 {
   const m = new Seoul88(program, {arcade: true});
   let pi = 0, si = 0;
   while (m.frame < log.frames) {
@@ -121,8 +130,20 @@ export function replay(program: Uint8Array, log: PlayLog): Seoul88 {
     }
     while (si < log.stops.length && log.stops[si] === m.frame) { si++; m.stopReels(); }
     m.step();
+    onFrame?.(m);
   }
   return m;
+}
+
+/** The score this board's own session claims, to send with its log. */
+export function claimOf(m: Seoul88) { return {score: Math.max(m.peakNet, m.net), credits: m.credits, hash: ramHash(m)}; }
+
+/** Ranking score of a session: the best net winnings it reached at any moment, worked out by replaying it. */
+export function scoreSession(program: Uint8Array, log: PlayLog) {
+  let best = 0;
+  const m = replay(program, log, b => { if (b.frame % 6 === 0) { const n = b.net; if (n > best) best = n; } });
+  best = Math.max(best, m.net);
+  return {score: best, credits: m.credits, keyedIn: m.keyedIn, frames: m.frame, hash: ramHash(m)};
 }
 
 /** A short fingerprint of the board's whole RAM, to compare two runs. */

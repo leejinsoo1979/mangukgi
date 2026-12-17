@@ -1,6 +1,6 @@
 /* Game screen, sound, controls and the 3D arcade around the board. Moved as-is from the single-page version;
    typed modules replace it piece by piece. */
-import {Seoul88,IN,bcd} from '../emu/seoul88';
+import {Seoul88,IN,bcd,claimOf} from '../emu/seoul88';
 import {PARTS,parseZip,parseGameDataHtml,checkRom} from '../emu/rom';
 import * as Arcade3D from '../arcade3d/arcade3d.js';
 
@@ -194,7 +194,7 @@ const check=checkRom;
 const db=(mode,fn)=>new Promise((res,rej)=>{try{const q=indexedDB.open('seoul88-local',1);q.onupgradeneeded=()=>q.result.createObjectStore('rom');
  q.onsuccess=()=>{const tx=q.result.transaction('rom',mode),r=fn(tx.objectStore('rom'));tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)};q.onerror=()=>rej(q.error)}catch(e){rej(e)}});
 let rom=null;
-function ready(r){rom=r;$('lt').textContent='버전을 고르세요';$('lp').textContent='클래식은 원본 기판 화면과 소리 그대로, 리마스터는 라스베이거스 스타일 새 화면과 새 효과음, 3D 오락실은 오락기 앞에 앉아 브라운관으로 하는 클래식이에요. 게임 중에도 아래 화면 버튼으로 바꿀 수 있어요.';$('pick').hidden=true;$('modes').hidden=false;$(want3d?'goA':mode==='classic'?'goC':'goR').focus();titleReady()}
+function ready(r){rom=r;dispatchEvent(new CustomEvent('s88rom',{detail:r[PARTS[0]]}));$('lt').textContent='버전을 고르세요';$('lp').textContent='클래식은 원본 기판 화면과 소리 그대로, 리마스터는 라스베이거스 스타일 새 화면과 새 효과음, 3D 오락실은 오락기 앞에 앉아 브라운관으로 하는 클래식이에요. 게임 중에도 아래 화면 버튼으로 바꿀 수 있어요.';$('pick').hidden=true;$('modes').hidden=false;$(want3d?'goA':mode==='classic'?'goC':'goR').focus();titleReady()}
 function fitCanvas(){if(mode==='classic'){if(C.width!==2048){C.width=2048;C.height=1536}C.style.aspectRatio='4/3'}else{if(C.width!==2560){C.width=2560;C.height=1440}C.style.aspectRatio='16/9'}}
 function setMode(v){const a=v==='arcade';if(a)v='classic';if(v==='classic'&&M){try{spinStop()}catch(_){}try{musicStop()}catch(_){}}mode=v;fitCanvas();try{localStorage.setItem('s88mode',a?'arcade':v)}catch(_){}
  $('bMode').textContent='화면: '+(a?'3D 오락실':v==='classic'?'클래식':'리마스터');if(a)enter3d();else if(view3d)exit3d()}
@@ -234,7 +234,7 @@ addEventListener('dragover',e=>{e.preventDefault()});addEventListener('drop',e=>
 $('goC').onclick=()=>{setMode('classic');boot(rom);soundOn()};$('goR').onclick=()=>{setMode('remaster');boot(rom);soundOn()};$('goA').onclick=()=>{boot(rom);setMode('arcade');soundOn()};
 $('forget').onclick=async()=>{try{await db('readwrite',s=>s.delete('parts'))}catch(_){ }try{localStorage.removeItem('s88rom')}catch(_){}$('info').textContent='저장된 원본 데이터를 지웠어요. 새로고침하면 다시 불러와야 해요.'};
 /* ---------- title screen ---------- */
-let titleOn=false;window.__s88log=()=>M&&M.log&&{log:M.log,credits:M.credits};window.__s88=()=>M&&{ea:M.mem[0xf2ea],hold:M.mem[0xf26c],win:M.mem[0xf8a5]|M.mem[0xf8a6]|M.mem[0xf8a7],bet:M.mem[0xf8a1].toString(16),pool:[0xf8c3,0xf8c4,0xf8c5].map(a=>M.mem[a].toString(16)).join('.'),keyin:[0xf817,0xf818,0xf819,0xf81a].map(a=>M.mem[a].toString(16)).join('.'),sc:[0,1,2,3,4].map(i=>M.mem[0xd009+11*i]).join()};
+let titleOn=false;window.__s88log=()=>M&&M.log&&{log:M.log,claim:claimOf(M)};window.__s88=()=>M&&{ea:M.mem[0xf2ea],hold:M.mem[0xf26c],win:M.mem[0xf8a5]|M.mem[0xf8a6]|M.mem[0xf8a7],bet:M.mem[0xf8a1].toString(16),pool:[0xf8c3,0xf8c4,0xf8c5].map(a=>M.mem[a].toString(16)).join('.'),keyin:[0xf817,0xf818,0xf819,0xf81a].map(a=>M.mem[a].toString(16)).join('.'),sc:[0,1,2,3,4].map(i=>M.mem[0xd009+11*i]).join()};
 function noBoard(){const g=rctx2;g.fillStyle='#04060f';g.fillRect(0,0,512,224);g.fillStyle='#1c2a66';for(let y=0;y<224;y+=4)g.fillRect(0,y,512,1);
  g.fillStyle='#ffd34a';g.font='16px "Press Start 2P",monospace';g.textAlign='center';g.fillText('NO BOARD',256,104);g.fillStyle='#8fa6ff';g.font='10px "Press Start 2P",monospace';g.fillText('PLEASE INSERT ORIGINAL DATA',256,134)}
 function startTitle(){if(!Arcade3D)return;titleOn=true;document.body.classList.add('a3d','title');noBoard();

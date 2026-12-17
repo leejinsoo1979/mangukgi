@@ -86,3 +86,36 @@ body.title #title{display:grid}body.title #a3d .hud,body.title #a3d .tip,body.ti
 @keyframes blink{50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#title .neon,#title .neon b,#title .blink{animation:none}}
 #a3d.close .pad{display:block}
+
+/* ---------- ranking window ---------- */
+.rankbtn{font-weight:700}
+dialog.rank{width:min(440px,calc(100vw - 24px));max-height:min(640px,calc(100vh - 40px));padding:0;border:2px solid #5d514a;border-radius:14px;
+  background:linear-gradient(#211d1b,#141211);color:#e9e2d2;box-shadow:0 20px 60px #000c;font:15px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif}
+dialog.rank::backdrop{background:#000a;backdrop-filter:blur(3px)}
+.rank .rhead{position:sticky;top:0;padding:16px 18px 10px;background:#1c1816;border-bottom:1px solid #3a322e}
+.rank h2{margin:0;font:400 22px/1 "Press Start 2P",monospace;color:#f0c23a;letter-spacing:1px}
+.rank .rsub{margin:8px 0 0;color:#9a9184;font-size:13px}
+.rank .rx{position:absolute;right:12px;top:12px;border:1px solid #5d514a;background:#2a2522;color:#e9e2d2;border-radius:8px;padding:6px 10px;cursor:pointer}
+.rank .rme{padding:14px 18px;display:grid;gap:8px;border-bottom:1px solid #3a322e}
+.rank .rme p{margin:0}
+.rank .login{display:block;text-align:center;padding:11px;border-radius:10px;font-weight:700;text-decoration:none}
+.rank .login.kakao{background:#fee500;color:#191600}
+.rank .login.google{background:#fff;color:#1f1f1f}
+.rank .rname{display:flex;gap:10px;align-items:center}
+.rank .rlink{margin-left:auto;background:none;border:0;color:#9a9184;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}
+.rank .rnow{color:#cfc8b8;font-size:14px}
+.rank .rbest{color:#f0c23a;font-weight:700}
+.rank .rsend{padding:11px;border:0;border-radius:10px;background:#f0c23a;color:#1a1712;font-weight:800;font-size:15px;cursor:pointer}
+.rank .rsend:disabled{opacity:.4;cursor:default}
+.rank .rmsg{margin:0;padding:0 18px;color:#ffb3c8;font-size:14px}
+.rank .rmsg:empty{display:none}
+.rank .rmsg:not(:empty){padding:10px 18px}
+.rank .rlist{list-style:none;margin:0;padding:8px 10px 14px;overflow:auto}
+.rank .rlist li{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;padding:8px 8px;border-radius:8px}
+.rank .rlist li:nth-child(odd){background:#ffffff08}
+.rank .rlist li.mine{background:#f0c23a26;outline:1px solid #f0c23a66}
+.rank .rlist li.empty{display:block;color:#9a9184;text-align:center;padding:24px}
+.rank .rk{font:400 13px/1 "Press Start 2P",monospace;color:#9a9184;text-align:center}
+.rank li:nth-child(1) .rk{color:#f0c23a}.rank li:nth-child(2) .rk{color:#d8d8d8}.rank li:nth-child(3) .rk{color:#d08a4a}
+.rank .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .sc{font:400 13px/1 "Press Start 2P",monospace;color:#f0c23a}

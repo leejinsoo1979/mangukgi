@@ -42,6 +42,25 @@ npm run build    # dist/index.html 한 파일로 빌드 (이 파일만 열어도
 - 이 기판은 홀짝 난이도(DIPSW5)를 프로그램 안에 `VERY DIFFICULT`로 고정해 두었어요. 여기서는 `NORMAL`로 바꿔서 돌려요.
 - 기판은 받은 돈과 내준 점수를 장부로 따로 적고, 장부상 여유가 없으면 홀짝을 일부러 지게 해요. 갓 지운 기판은 장부가 0이라 홀짝을 하나도 이길 수 없어서, 오락실에서 한동안 돌던 기계처럼 장부를 채운 상태로 시작해요.
 
+## 랭킹 (Vercel)
+
+순위는 넣은 크레딧(+100 버튼)을 뺀 **순수익 최고 기록**이에요. 이용자가 점수를 등록하면 서버가 그 판의 입력 기록을 원본 기판으로 처음부터 다시 돌려 보고, 결과가 같을 때만 올려요.
+
+- `api/`: Vercel Functions (카카오·구글 로그인, 점수 등록, 순위)
+- DB: Neon Postgres (Vercel Storage에서 연결하면 `DATABASE_URL`이 자동으로 들어와요)
+- 60분이 넘는 판은 등록하지 않아요. 순위 상위 50명 안에 들거나 내 최고 기록을 넘는 점수만 서버가 다시 돌려요.
+
+Vercel 환경 변수
+
+| 이름 | 내용 |
+|---|---|
+| `SESSION_SECRET` | 로그인 쿠키 서명용 임의 문자열 (32자 이상) |
+| `ADMIN_TOKEN` | 서버에 원본 기판 프로그램을 올릴 때 쓰는 관리자 암호 (16자 이상) |
+| `KAKAO_CLIENT_ID` / `KAKAO_CLIENT_SECRET` | 카카오 로그인 REST API 키 / 시크릿(선택). Redirect URI: `https://<도메인>/api/auth/kakao` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 구글 로그인. Redirect URI: `https://<도메인>/api/auth/google` |
+
+서버에 원본 올리기(한 번만): 원본을 넣어 둔 브라우저에서 `https://<도메인>/#admin=<ADMIN_TOKEN>`을 열면, 그 브라우저에 저장된 기판 프로그램이 서버로 올라가요. 서버는 점수 확인에만 쓰고 이용자에게 내려주지 않아요.
+
 ## 점수 검증 (서버용)
 
 기판 에뮬레이터(`src/emu`)는 화면 코드와 분리된 TypeScript 모듈이라 브라우저와 서버(Node)에서 똑같이 돌아요.
@@ -54,6 +73,11 @@ npm run replay -- <원본 파일> <세션 JSON>         # 게임에서 내보낸
 
 브라우저 콘솔에서 `__s88log()`로 지금 세션(`{log, credits}`)을 꺼낼 수 있어요.
 
+```sh
+S88_ROM=<원본 파일> npm run apitest     # 로그인·원본 업로드·점수 등록·조작 거절·순위까지 로컬 DB로 전체 확인
+S88_ROM=<원본 파일> npm run devserver   # dist/와 api/를 로컬에서 띄움 (/api/dev-login 으로 테스트 로그인)
+```
+
 ## 폴더
 
 ```
@@ -63,7 +87,9 @@ src/emu/              기판: Z80 코어, Seoul88 보드, 원본 불러오기, �
 src/game/legacy.js    화면, 소리, 조작, 시작 화면 (한 파일 버전에서 옮겨 온 코드, 차례로 TypeScript 모듈로 나눌 예정)
 src/arcade3d/         3D 오락실 (three.js), 직접 만든 캐비닛 모델과 텍스처
 src/styles.css        스타일
-tools/                selftest, replay
+api/                  Vercel Functions: 로그인, 원본 업로드, 점수 등록, 순위
+src/online/           랭킹 창
+tools/                selftest, replay, apitest, devserver
 ```
 
 ## 라이선스
