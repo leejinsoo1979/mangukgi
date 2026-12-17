@@ -50,7 +50,7 @@ npm run build    # dist/index.html 한 파일로 빌드 (이 파일만 열어도
 - DB: Neon Postgres (Vercel Storage에서 연결하면 `DATABASE_URL`이 자동으로 들어와요)
 - 60분이 넘는 판은 등록하지 않아요. 순위 상위 50명 안에 들거나 내 최고 기록을 넘는 점수만 서버가 다시 돌려요.
 
-Vercel 설정은 **Neon DB 연결 하나만** 있으면 돼요. 로그인 서명용 비밀값은 서버가 처음 켜질 때 스스로 만들어 DB에 보관해요.
+Vercel 설정은 **Neon DB 연결 하나만** 있으면 돼요. (mangukgi 프로젝트에는 `mangukgi-db`가 연결돼 있어요.) 로그인 서명용 비밀값은 서버가 처음 켜질 때 스스로 만들어 DB에 보관해요.
 
 환경 변수 (모두 선택)
 
