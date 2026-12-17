@@ -1,0 +1,13 @@
+{
+  "name": "mangukgi-arcade3d",
+  "version": "1.0.0",
+  "description": "3D 오락실 화면 (three.js)",
+  "scripts": {
+    "build": "esbuild src/arcade3d.js --bundle --minify --format=iife --global-name=Arcade3D --loader:.jpg=dataurl --loader:.png=dataurl --outfile=dist/arcade3d.js"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.170.0"
+  },
+  "private": true
+}

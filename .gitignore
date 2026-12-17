@@ -1,0 +1,13 @@
+# 원본 기판 데이터는 절대 저장소에 넣지 않는다
+*.zip
+*.bin
+*.rom
+*.u02
+*.u07
+*.u43
+gamedata.js
+*Display*.html
+
+node_modules/
+arcade3d/dist/
+.DS_Store
