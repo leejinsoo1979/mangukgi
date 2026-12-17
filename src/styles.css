@@ -125,3 +125,5 @@ dialog.rank::backdrop{background:#000a;backdrop-filter:blur(3px)}
 .stoast.owner p{grid-column:1/-1;margin:0}
 .stoast.owner code{font:12px ui-monospace,monospace;background:#0006;padding:6px 8px;border-radius:6px;overflow-wrap:anywhere}
 .stoast.owner button{border:1px solid #5d514a;background:#2a2522;color:#e9e2d2;border-radius:8px;padding:6px 10px;cursor:pointer}
+
+#perf{position:fixed;left:8px;top:8px;z-index:9999;padding:4px 8px;border-radius:6px;background:#000c;color:#9f9;font:12px ui-monospace,monospace;pointer-events:none}

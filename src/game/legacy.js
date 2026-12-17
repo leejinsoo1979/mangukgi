@@ -10,12 +10,12 @@ const $=i=>document.getElementById(i);
 /* ---------- rendering ---------- */
 const C=$('c'),ctx=C.getContext('2d',{alpha:false});
 let mode='remaster',view3d=false,want3d=false;try{const v=localStorage.getItem('s88mode');if(v==='classic')mode='classic';if(v==='arcade'){mode='classic';want3d=true}}catch(_){}
-const raw2=document.createElement('canvas');raw2.width=512;raw2.height=672;const rctx2=raw2.getContext('2d',{alpha:false}),rimg2=rctx2.createImageData(512,224),rout2=new Uint32Array(rimg2.data.buffer);let M2=null,sideTick=0,M2s=[],sidePend=[],sideSlot=0;const raw2a=document.createElement('canvas');raw2a.width=512;raw2a.height=224;const rctxA=raw2a.getContext('2d',{alpha:false});
+const raw2=document.createElement('canvas');raw2.width=512;raw2.height=672;const rctx2=raw2.getContext('2d',{alpha:false,willReadFrequently:true}),rimg2=rctx2.createImageData(512,224),rout2=new Uint32Array(rimg2.data.buffer);let M2=null,sideTick=0,M2s=[],sidePend=[],sideSlot=0;const raw2a=document.createElement('canvas');raw2a.width=512;raw2a.height=224;const rctxA=raw2a.getContext('2d',{alpha:false,willReadFrequently:true});
 /* each side board is switched on at a different moment; a board still catching up keeps its tube dark, like a machine warming up */
 function makeSides(){if(M2s.length||!rom)return;const r=Math.random;[0,1300+(r()*700|0),2900+(r()*900|0)].forEach(k=>{M2s.push(new Seoul88(rom[PARTS[0]]));sidePend.push(k)});M2=M2s[0]}
 function stepSides(){for(let k=0;k<M2s.length;k++){const m=M2s[k];m.step();for(let j=0;j<24&&sidePend[k]>0;j++,sidePend[k]--)m.step()}}
 function drawSide(){const k=sideSlot++%3,m=M2s[k];if(!m||sidePend[k]>0)return;drawNative(m.mem);rout2.set(pix);rctx2.putImageData(rimg2,0,k*224);if(k===2)rctxA.putImageData(rimg2,0,0);Arcade3D.side();if(titleOn&&k===2)Arcade3D.frame()}
-const raw=document.createElement('canvas');raw.width=512;raw.height=224;const rctx=raw.getContext('2d',{alpha:false}),rimg=rctx.createImageData(512,224),rout=new Uint32Array(rimg.data.buffer);
+const raw=document.createElement('canvas');raw.width=512;raw.height=224;const rctx=raw.getContext('2d',{alpha:false,willReadFrequently:true}),rimg=rctx.createImageData(512,224),rout=new Uint32Array(rimg.data.buffer);
 const low=document.createElement('canvas');low.width=1024;low.height=448;const lctx=low.getContext('2d',{alpha:false});
 const img=lctx.createImageData(1024,448),out=new Uint32Array(img.data.buffer),pix=new Uint32Array(512*224);
 let fg,reels,pal;
@@ -527,15 +527,26 @@ function sfxWatch(){if(!audio||audio.state!=='running')return;sfxInit();const m=
  if(S.msg!==P.msg&&/LOST/.test(S.msg))[392,330,262].forEach((f,i)=>tone(f,.3,'triangle',.12,i*.12));
 }
 
-/* ---------- main loop (60 frames per second) ---------- */
-let prev=0,lag=0,lastInfo=0;
-function loop(t){requestAnimationFrame(loop);if(!M){if(titleOn&&M2&&fg){lag=Math.min(65,lag+(prev?t-prev:17));let n=0;while(lag>=1000/60){stepSides();lag-=1000/60;n++}if(n)drawSide()}prev=t;return}
- lag=Math.min(65,lag+(prev?t-prev:17));prev=t;let steps=0;
- while(lag>=1000/60){if(view3d&&M2)stepSides();takeStep();applyInputs();M.step();trackCredit();trackReels();watchHold();if(mode==='classic')sonify(M.writes);else sfxWatch();lag-=1000/60;steps++}
+/* ---------- main loop (60 frames per second) ----------
+   The board runs 60 frames a second whatever the screen does. Browsers time animation frames with a little jitter;
+   counting that jitter as real time makes some screen frames run 2 board frames and the next none, and the reels
+   judder. So the time per screen frame is taken as the screen's steady refresh interval (learned as it runs) unless
+   a frame was really late, and a board frame may start up to 1.5 ms early. */
+const FRAME=1000/60,EARLY=1.5;
+let prev=0,lag=0,lastInfo=0,hz=0,cost=0,slowFor=0,lowPower=false;
+function frameTime(t){const d=prev?t-prev:FRAME;prev=t;if(d>2&&d<40)hz=hz?hz*.97+d*.03:d;return Math.min(65,hz&&Math.abs(d-hz)<hz*.3?hz:d)}
+/* a slow computer: when one screen frame keeps taking longer than the screen allows, draw the 3D room lighter */
+function watchCost(t0){const c=performance.now()-t0;cost=cost*.95+c*.05;if(!lowPower&&cost>Math.max(10,(hz||FRAME)*.8)){if(++slowFor>90){lowPower=true;try{Arcade3D.setLowPower(true)}catch(_){}}}else slowFor=0;perf()}
+function perf(){const el=$('perf');if(el&&!el.hidden)el.textContent=`${hz?Math.round(1000/hz):'-'}Hz · ${cost.toFixed(1)}ms${lowPower?' · 절전':''}`}
+addEventListener('keydown',e=>{if(e.code==='KeyF'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){let el=$('perf');if(!el){el=document.createElement('div');el.id='perf';el.hidden=true;document.body.append(el)}el.hidden=!el.hidden;perf()}});
+function loop(t){requestAnimationFrame(loop);const t0=performance.now();if(!M){const dt=frameTime(t);if(titleOn&&M2&&fg){lag=Math.min(65,lag+dt);let n=0;while(lag>=FRAME-EARLY){stepSides();lag-=FRAME;n++}if(n)drawSide()}watchCost(t0);return}
+ lag=Math.min(65,lag+frameTime(t));let steps=0;
+ while(lag>=FRAME-EARLY){if(view3d&&M2)stepSides();takeStep();applyInputs();M.step();trackCredit();trackReels();watchHold();if(mode==='classic')sonify(M.writes);else sfxWatch();lag-=FRAME;steps++}
  for(let k=0;maxRun&&k<12;k++){applyInputs();M.step();watchHold();steps++}
  if(turbo||heldFast()){for(let k=0;k<40&&counting();k++){applyInputs();M.step();trackCredit();if(mode!=='classic')sfxWatch();steps++}if(!counting())turbo=false}
  if(steps&&view3d&&M2)drawSide();
  if(steps){drawNative(M.mem);if(mode==='classic')present();else drawRemaster(t);if(t-lastInfo>250){lastInfo=t;const m=M.mem;$('info').textContent='CREDIT '+(parseInt((m[0xf800]*65536+m[0xf801]*256+m[0xf802]).toString(16),10)||0)+' · BET '+bcd(m[0xf8a1])}}
+ watchCost(t0);
 }
 requestAnimationFrame(loop);
 ctx.fillStyle='#000';ctx.fillRect(0,0,1024,768);

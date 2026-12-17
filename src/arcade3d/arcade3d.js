@@ -355,7 +355,7 @@ function placeCamera(t) {
   /* the view stays still during play: no sway, no mouse-follow */
   cam.position.copy(eye); cam.lookAt(aim);
   cam.fov = fov + (48 - fov) * titleK * titleK * (3 - 2 * titleK) + (a < 1 ? 6 : 0); cam.updateProjectionMatrix();
-  if (bokeh) { bokeh.uniforms.focus.value = title ? 2.6 : cam.position.distanceTo(SCR_C); bokeh.uniforms.aperture.value = .0022 * Math.max(0, 1 - z) ; bokeh.enabled = z < .98 || titleK > .05; }
+  if (bokeh) { bokeh.uniforms.focus.value = title ? 2.6 : cam.position.distanceTo(SCR_C); bokeh.uniforms.aperture.value = .0022 * Math.max(0, 1 - z) ; bokeh.enabled = !low && (z < .98 || titleK > .05); }
   const v = Math.round(zoomTo); if (v !== lastView) { lastView = v; if (hooks.view) hooks.view(v); }
 }
 
@@ -367,6 +367,11 @@ let frameN = 0, lastView = -1, title = false, titleK = 0, lastT = 0;
 function tick(t) {
   if (!running) return; raf = requestAnimationFrame(tick);
   zoom += (zoomTo - zoom) * Math.min(1, .09 * Math.max(1, (t - (lastT || t)) / 16.7)); placeCamera(t); animButtons(t);
+  if (frameN % 20 === 0) R.shadowMap.needsUpdate = true;
+  /* steady frame rate first: if this computer cannot keep up, step the drawing down (sharpness, then glow and blur) */
+  const fd = t - (pace.last || t); pace.last = t;
+  if (t - t0 > 3000 && fd > 0 && !document.hidden) { pace.sum += Math.min(fd, 250); pace.n++; }
+  if (pace.n >= 90 || (pace.n >= 8 && pace.sum > 2000)) { const avg = pace.sum / pace.n; pace.sum = pace.n = 0; if (avg > 21 && quality < 2) setQuality(quality + 1); }
   const s = (t - t0) / 1000; mainScr.material.uniforms.uTime.value = s; sideScr.material.uniforms.uTime.value = s;
   if (++frameN % 10 === 0) {
     /* the light falling on the panel follows what the screen shows */
@@ -388,7 +393,7 @@ export async function start(el, mainCanvas, sideCanvas, h = {}, opts = {}) {
   if (mainTex) { mainTex.image = mainCanvas; mainTex.needsUpdate = true; sideTex.image = sideCanvas; sideTex.needsUpdate = true; } mobile = matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) < 700;
   if (!R) {
     R = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'});
-    R.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+    R.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = true;
     R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.0; R.outputColorSpace = THREE.SRGBColorSpace;
     scene = new THREE.Scene(); scene.background = new THREE.Color('#07060a'); scene.fog = new THREE.FogExp2('#0b0910', .12);
     const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .22;
@@ -440,3 +445,15 @@ export function setView(n) { zoomTo = n; return n; }
 export function nextView() { zoomTo = (Math.round(zoomTo) + 1) % 3; return zoomTo; }
 export function view() { return Math.round(zoomTo); }
 export function isOn() { return running; }
+/* lighter drawing for slow computers: 1x resolution, no depth blur, softer bloom */
+let low = false, quality = 0;
+const pace = {last: 0, sum: 0, n: 0};
+/** 0 full, 1 lower resolution, 2 lowest resolution without glow and depth blur */
+function setQuality(q) {
+  quality = q; low = q >= 2;
+  if (R) { R.setPixelRatio(q === 0 ? Math.min(devicePixelRatio, mobile ? 1.5 : 2) : q === 1 ? Math.min(devicePixelRatio, 1.25) : 1); if (running) resize(); }
+  /* drop multisampling on the post-processing buffers (the costliest part at high resolution) */
+  if (comp && q >= 1) for (const rt of [comp.renderTarget1, comp.renderTarget2]) if (rt.samples) { rt.samples = 0; rt.dispose(); }
+  if (bloom) bloom.enabled = !low;
+}
+export function setLowPower(on) { if (on && quality < 2) setQuality(2); }
