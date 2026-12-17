@@ -11,3 +11,5 @@ gamedata.js
 node_modules/
 arcade3d/dist/
 .DS_Store
+node_modules/
+dist/

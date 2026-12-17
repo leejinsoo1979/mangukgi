@@ -1,0 +1,29 @@
+{
+  "name": "mangukgi",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "만국기 슬롯 (Seoul 88 Fever) - 원본 기판 에뮬레이션",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "replay": "tsx tools/replay.ts",
+    "selftest": "tsx tools/selftest.ts",
+    "apitest": "tsx tools/apitest.ts",
+    "devserver": "tsx tools/devserver.ts"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.170.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
