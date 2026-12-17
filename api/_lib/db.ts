@@ -35,6 +35,16 @@ const SCHEMA = [
   `create index if not exists s88_runs_score on s88_runs (score desc, created_at)`,
   /* all parts, for the owner's own devices only */
   `alter table s88_rom add column if not exists parts text`,
+  /* secrets the server makes for itself, so nothing has to be typed into the Vercel settings */
+  `create table if not exists s88_config (key text primary key, value text not null)`,
 ];
 
 async function migrate(d: Db) { for (const q of SCHEMA) await d.query(q); }
+
+/** A value kept in s88_config; with make(), created once if it is missing. */
+export async function config(key: string, make?: () => string): Promise<string | null> {
+  const db = await getDb();
+  if (make) await db.query(`insert into s88_config (key, value) values ($1, $2) on conflict (key) do nothing`, [key, make()]);
+  const [r] = await db.query<{value: string}>(`select value from s88_config where key = $1`, [key]);
+  return r?.value ?? null;
+}

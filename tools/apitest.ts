@@ -6,8 +6,6 @@ import {PGlite} from '@electric-sql/pglite';
 import {parseRomFile, PARTS} from '../src/emu/rom';
 import {Seoul88, claimOf, type InputKey} from '../src/emu/seoul88';
 
-process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret-123';
-process.env.ADMIN_TOKEN = 'admin-token-for-tests';
 process.env.KAKAO_CLIENT_ID = 'kakao-test';
 
 const {useDb} = await import('../api/_lib/db.js');
@@ -40,17 +38,22 @@ expect('me: 로그인 전', r.status === 200 && r.body.user === null && r.body.p
 r = await call(kakao.GET, '/api/auth/kakao');
 expect('kakao: 로그인 페이지로 보냄', r.status === 302 && (r.headers.get('location') ?? '').startsWith('https://kauth.kakao.com/oauth/authorize'), r.headers.get('location'));
 
-/* 2. ROM: refused without the admin token, accepted with it */
-r = await call(rom.POST, '/api/rom', {method: 'POST', body: partsB64, headers: {'x-admin-token': 'wrong-token-wrong-tok'}});
-expect('rom: 토큰 틀리면 거절', r.status === 403, r);
-r = await call(rom.POST, '/api/rom', {method: 'POST', body: partsB64, headers: {'x-admin-token': process.env.ADMIN_TOKEN!}});
-expect('rom: 관리자 업로드', r.status === 200, r);
+/* 2. ROM: no settings needed. The first upload makes that device the owner; nobody else can then upload or download */
 r = await call(rom.GET, '/api/rom');
-expect('rom: 준비됨, 일반 요청엔 원본 안 줌', r.body?.ready === true && !('parts' in r.body), r);
+expect('rom: 처음엔 주인 없음', r.body?.ready === false && r.body?.claimable === true, r.body);
+r = await call(rom.POST, '/api/rom', {method: 'POST', body: partsB64});
+const owner = r.body?.adminToken as string;
+expect('rom: 첫 업로드 기기가 주인이 됨', r.status === 200 && typeof owner === 'string' && owner.length >= 16, r);
+r = await call(rom.POST, '/api/rom', {method: 'POST', body: partsB64});
+expect('rom: 다른 기기는 이제 못 올림', r.status === 403, r.status);
+r = await call(rom.POST, '/api/rom', {method: 'POST', body: partsB64, headers: {'x-admin-token': owner}});
+expect('rom: 주인은 다시 올릴 수 있음', r.status === 200 && r.body.adminToken === null, r);
+r = await call(rom.GET, '/api/rom');
+expect('rom: 준비됨, 일반 요청엔 원본 안 줌', r.body?.ready === true && r.body?.claimable === false && !('parts' in r.body), r.body);
 r = await call(rom.GET, '/api/rom', {headers: {'x-admin-token': 'wrong-token-wrong-tok'}});
 expect('rom: 틀린 토큰엔 원본 안 줌', r.status === 403, r.status);
-r = await call(rom.GET, '/api/rom', {headers: {'x-admin-token': process.env.ADMIN_TOKEN!}});
-expect('rom: 관리자 기기엔 원본 전체', r.status === 200 && Object.keys(r.body?.parts ?? {}).length === 10, Object.keys(r.body ?? {}));
+r = await call(rom.GET, '/api/rom', {headers: {'x-admin-token': owner}});
+expect('rom: 주인 기기엔 원본 전체', r.status === 200 && Object.keys(r.body?.parts ?? {}).length === 10, Object.keys(r.body ?? {}));
 
 /* 3. play until the session is ahead (won more than it keyed in) */
 function play(seed: number) {
@@ -78,10 +81,10 @@ if (!board) process.exit(1);
 const claim = claimOf(board);
 console.log('     세션', {frames: board.frame, credits: board.credits, keyedIn: board.keyedIn, claim: claim.score});
 
-const signed = sessionCookie({id: 1, name: '테스터'}).split(';')[0];
+const signed = (await sessionCookie({id: 1, name: '테스터'})).split(';')[0];
 const auth = {cookie: signed.slice(0, -3) + (signed.endsWith('AAA') ? 'BBB' : 'AAA')};
 const user = await pg.query(`insert into s88_users (provider, provider_id, name) values ('kakao', 't1', '테스터') returning id`) as any;
-const cookie = sessionCookie({id: Number(user.rows[0].id), name: '테스터'}).split(';')[0];
+const cookie = (await sessionCookie({id: Number(user.rows[0].id), name: '테스터'})).split(';')[0];
 
 /* 4. not logged in -> refused; tampered claim -> refused; honest claim -> ranked */
 r = await call(runs.POST, '/api/runs', {method: 'POST', body: JSON.stringify({log: board.log, claim})});

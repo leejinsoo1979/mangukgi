@@ -60,7 +60,7 @@ export async function oauth(name: string, req: Request): Promise<Response> {
      on conflict (provider, provider_id) do update set name = excluded.name returning id, name`,
     [name, prof.id, prof.name.slice(0, 40)]);
   const headers = new Headers({location: '/login-done.html?login=ok'});
-  headers.append('set-cookie', sessionCookie({id: Number(u.id), name: u.name}));
+  headers.append('set-cookie', await sessionCookie({id: Number(u.id), name: u.name}));
   headers.append('set-cookie', cookie(STATE, '', 0));
   return new Response(null, {status: 302, headers});
 }

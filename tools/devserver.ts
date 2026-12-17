@@ -7,8 +7,6 @@ import {join, extname} from 'node:path';
 import {PGlite} from '@electric-sql/pglite';
 import {parseRomFile} from '../src/emu/rom';
 
-process.env.SESSION_SECRET ??= 'dev-secret-dev-secret-dev-secret-0001';
-process.env.ADMIN_TOKEN ??= 'dev-admin-token-0001';
 process.env.KAKAO_CLIENT_ID ??= 'dev-kakao';
 
 const {useDb, getDb} = await import('../api/_lib/db.js');
@@ -24,7 +22,7 @@ const routes: Record<string, any> = {
 
 const pg = new PGlite();
 useDb({query: async (t, p = []) => (await pg.query(t, p as any[])).rows as any[]});
-if (process.env.S88_ROM && !process.env.EMPTY) { const set = await parseRomFile(new Uint8Array(readFileSync(process.env.S88_ROM))); await saveRom(process.env.ADMIN_TOKEN!, Object.fromEntries(Object.entries(set).map(([k, v]) => [k, Buffer.from(v).toString('base64')]))); }
+if (process.env.S88_ROM && !process.env.EMPTY) { const set = await parseRomFile(new Uint8Array(readFileSync(process.env.S88_ROM))); console.log('owner token', await saveRom(null, Object.fromEntries(Object.entries(set).map(([k, v]) => [k, Buffer.from(v).toString('base64')])))); }
 
 const port = Number(process.argv[2] ?? 8790), dist = join(import.meta.dirname, '..', 'dist');
 const TYPES: Record<string, string> = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json'};
@@ -34,7 +32,7 @@ createServer(async (req, res) => {
   if (url.pathname === '/api/dev-login') {
     const db = await getDb(), name = url.searchParams.get('name') ?? '테스터';
     const [u] = await db.query<{id: string}>(`insert into s88_users (provider, provider_id, name) values ('dev', $1, $1) on conflict (provider, provider_id) do update set name = excluded.name returning id`, [name]);
-    res.writeHead(302, {location: '/login-done.html?login=ok', 'set-cookie': sessionCookie({id: Number(u.id), name}).replace('; Secure', '')}); res.end(); return;
+    res.writeHead(302, {location: '/login-done.html?login=ok', 'set-cookie': (await sessionCookie({id: Number(u.id), name})).replace('; Secure', '')}); res.end(); return;
   }
   const mod = routes[url.pathname];
   if (mod) {

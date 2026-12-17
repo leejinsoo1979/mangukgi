@@ -107,23 +107,32 @@ addEventListener('message', e => {
   if (e.origin === location.origin && e.data?.s88login) { if (dlg.open) render(); else openRanking(); }
 });
 
-/* The owner's own devices. Open the site once with #admin=<ADMIN_TOKEN> on each device:
-   - if this browser already has the board data, it goes to the owner's server (once);
-   - if it has none, it comes from the owner's server, so the game starts without picking a file.
-   The token stays in this browser only. Players without it never receive the board data. */
+/* The owner's own devices.
+   - The first browser that loads the board data on a fresh server stores it there and becomes the owner (it gets a
+     token, kept in this browser only).
+   - Any other device of the owner: open the site once with #admin=<token> (the owner's link). With no board data in
+     that browser, it comes from the server, so the game starts without picking a file.
+   Players without the token never receive the board data. */
 const ADMIN_KEY = 's88admin';
 const adm = location.hash.match(/^#admin=(.+)$/);
 if (adm) { try { localStorage.setItem(ADMIN_KEY, decodeURIComponent(adm[1])); } catch {} history.replaceState(null, '', location.pathname + location.search); }
 const adminToken = () => { try { return localStorage.getItem(ADMIN_KEY); } catch { return null; } };
+const ownerLink = (t: string) => location.origin + '/#admin=' + encodeURIComponent(t);
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 
 let fromServer = false;
 addEventListener('s88rom', async e => {
-  const token = adminToken(); if (!token || !adm || fromServer) return;
-  const set = (e as CustomEvent<Record<string, Uint8Array>>).detail;
-  const parts = Object.fromEntries(Object.entries(set).map(([k, v]) => [k, b64(v)]));
-  try { await api('/api/rom', {method: 'POST', headers: {'content-type': 'application/json', 'x-admin-token': token}, body: JSON.stringify({parts})}); toast('원본을 내 서버에 보관했어요. 이제 다른 기기에서도 관리자 링크로 한 번만 열면 바로 시작돼요.'); }
-  catch (err) { toast('원본을 서버에 올리지 못했어요: ' + (err as Error).message); }
+  if (fromServer) return;
+  let token = adminToken();
+  try {
+    if (!token) { const st = await api<{claimable?: boolean}>('/api/rom'); if (!st.claimable) return; }
+    else if (!adm) return;
+    const set = (e as CustomEvent<Record<string, Uint8Array>>).detail;
+    const parts = Object.fromEntries(Object.entries(set).map(([k, v]) => [k, b64(v)]));
+    const r = await api<{adminToken: string | null}>('/api/rom', {method: 'POST', headers: {'content-type': 'application/json', ...(token ? {'x-admin-token': token} : {})}, body: JSON.stringify({parts})});
+    if (r.adminToken) { token = r.adminToken; try { localStorage.setItem(ADMIN_KEY, token); } catch {} }
+    showOwnerLink(token!, r.adminToken ? '이 기기를 주인으로 등록하고 원본을 내 서버에 보관했어요.' : '원본을 내 서버에 다시 보관했어요.');
+  } catch { /* no server here (local file, artifact): nothing to do */ }
 }, {once: true});
 
 addEventListener('s88norom', async () => {
@@ -136,6 +145,17 @@ addEventListener('s88norom', async () => {
     await (window as unknown as {__s88useRom: (p: Record<string, Uint8Array>) => Promise<void>}).__s88useRom(set);
   } catch (err) { toast('서버에서 원본을 받지 못했어요: ' + (err as Error).message); }
 });
+
+/** The owner's link for their other devices, with a copy button. */
+function showOwnerLink(token: string, head: string) {
+  const box = el('div', 'stoast owner');
+  const link = ownerLink(token);
+  const copy = el('button', '', '주소 복사'); copy.type = 'button';
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(link); copy.textContent = '복사했어요'; } catch { copy.textContent = '복사 안 됨'; } };
+  const close = el('button', '', '닫기'); close.type = 'button'; close.onclick = () => box.remove();
+  box.append(el('p', '', head), el('p', '', '폰·태블릿 같은 내 다른 기기에서는 아래 주소를 한 번 열면 파일 없이 바로 시작돼요. 다른 사람에게는 보내지 마세요.'), el('code', '', link), copy, close);
+  document.body.append(box);
+}
 
 function toast(text: string) {
   const t = el('div', 'stoast', text); document.body.append(t);

@@ -50,16 +50,20 @@ npm run build    # dist/index.html 한 파일로 빌드 (이 파일만 열어도
 - DB: Neon Postgres (Vercel Storage에서 연결하면 `DATABASE_URL`이 자동으로 들어와요)
 - 60분이 넘는 판은 등록하지 않아요. 순위 상위 50명 안에 들거나 내 최고 기록을 넘는 점수만 서버가 다시 돌려요.
 
-Vercel 환경 변수
+Vercel 설정은 **Neon DB 연결 하나만** 있으면 돼요. 로그인 서명용 비밀값은 서버가 처음 켜질 때 스스로 만들어 DB에 보관해요.
+
+환경 변수 (모두 선택)
 
 | 이름 | 내용 |
 |---|---|
-| `SESSION_SECRET` | 로그인 쿠키 서명용 임의 문자열 (32자 이상) |
-| `ADMIN_TOKEN` | 서버에 원본 기판 프로그램을 올릴 때 쓰는 관리자 암호 (16자 이상) |
 | `KAKAO_CLIENT_ID` / `KAKAO_CLIENT_SECRET` | 카카오 로그인 REST API 키 / 시크릿(선택). Redirect URI: `https://<도메인>/api/auth/kakao` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 구글 로그인. Redirect URI: `https://<도메인>/api/auth/google` |
+| `SESSION_SECRET`, `ADMIN_TOKEN` | 직접 정하고 싶을 때만. 없으면 서버가 만들어요 |
 
-서버에 원본 올리기(한 번만): 원본을 넣어 둔 브라우저에서 `https://<도메인>/#admin=<ADMIN_TOKEN>`을 열면, 그 브라우저에 저장된 기판 프로그램이 서버로 올라가요. 서버는 점수 확인에만 쓰고 이용자에게 내려주지 않아요.
+운영자 기기
+- 원본이 없는 새 서버에서 **처음 원본을 넣은 브라우저**가 주인이 돼요. 원본이 운영자 서버에 보관되고, 다른 기기용 주소(`https://<도메인>/#admin=<토큰>`)가 화면에 떠요.
+- 내 다른 기기에서 그 주소를 한 번 열면, 파일을 고르지 않아도 바로 시작돼요.
+- 토큰은 그 브라우저에만 저장돼요. 토큰이 없는 이용자에게는 원본을 내려주지 않아요. 서버는 원본을 점수 확인과 운영자 기기에만 써요.
 
 ## 점수 검증 (서버용)
 
