@@ -18,6 +18,7 @@ const routes: Record<string, any> = {
   '/api/auth/kakao': await import('../api/auth/kakao.js'),
   '/api/rom': await import('../api/rom.js'),
   '/api/runs': await import('../api/runs.js'),
+  '/api/board': await import('../api/board.js'),
 };
 
 const pg = new PGlite();

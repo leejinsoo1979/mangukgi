@@ -17,7 +17,7 @@ export async function hasRom() {
   return (await db.query(`select 1 from s88_rom where id = 1`)).length > 0;
 }
 
-async function loadRom(): Promise<Uint8Array> {
+export async function loadRom(): Promise<Uint8Array> {
   if (program) return program;
   const db = await getDb();
   const [r] = await db.query<{program: string}>(`select program from s88_rom where id = 1`);
@@ -68,11 +68,13 @@ export async function ownerRom(token: string | null): Promise<Record<string, str
   return r?.parts ? JSON.parse(r.parts) : null;
 }
 
-function checkLog(x: unknown): PlayLog {
+export function checkLog(x: unknown, allowStart = false, max = MAX_FRAMES): PlayLog {
   const l = x as PlayLog;
   const int = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
-  if (!l || l.v !== 1 || !int(l.frames, 1, MAX_FRAMES) || !Array.isArray(l.ports) || !Array.isArray(l.stops))
-    throw new HttpError(400, l && int(l.frames, MAX_FRAMES + 1, 1e9) ? '60분이 넘는 판은 아직 등록할 수 없어요. 새로 시작해서 60분 안에 등록해 주세요.' : '기록 형식이 맞지 않아요.');
+  /* a board switched on with saved credits could have been handed any memory, so only brand-new boards rank */
+  if (!allowStart && l && (l as {start?: unknown}).start !== undefined) throw new HttpError(422, '이어서 한 판(저장된 크레딧으로 시작한 판)은 랭킹에 올릴 수 없어요. 랭킹 창의 "랭킹전 새로 시작"으로 새 기판에서 해 주세요.');
+  if (!l || l.v !== 1 || !int(l.frames, 1, max) || !Array.isArray(l.ports) || !Array.isArray(l.stops))
+    throw new HttpError(400, l && int(l.frames, max + 1, 1e9) ? `${Math.round(max / 3600)}분이 넘는 판은 저장할 수 없어요. 새로고침하고 이어서 해 주세요.` : '기록 형식이 맞지 않아요.');
   let prev = -1;
   for (const p of l.ports) {
     if (!Array.isArray(p) || p.length !== 4 || !int(p[0], prev + 1, l.frames) || !p.slice(1).every(v => int(v, 0, 255))) throw new HttpError(400, '기록 형식이 맞지 않아요.');

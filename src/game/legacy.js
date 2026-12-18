@@ -197,7 +197,9 @@ const check=checkRom;
 const db=(mode,fn)=>new Promise((res,rej)=>{try{const q=indexedDB.open('seoul88-local',1);q.onupgradeneeded=()=>q.result.createObjectStore('rom');
  q.onsuccess=()=>{const tx=q.result.transaction('rom',mode),r=fn(tx.objectStore('rom'));tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)};q.onerror=()=>rej(q.error)}catch(e){rej(e)}});
 let rom=null;
-function ready(r){rom=r;dispatchEvent(new CustomEvent('s88rom',{detail:r}));$('lt').textContent='버전을 고르세요';$('lp').textContent='클래식은 원본 기판 화면과 소리 그대로, 리마스터는 라스베이거스 스타일 새 화면과 새 효과음, 3D 오락실은 오락기 앞에 앉아 브라운관으로 하는 클래식이에요. 게임 중에도 아래 화면 버튼으로 바꿀 수 있어요.';$('pick').hidden=true;$('modes').hidden=false;$(want3d?'goA':mode==='classic'?'goC':'goR').focus();titleReady()}
+let acct=null;
+/* logged in: wait (briefly) for the account's own board, so the game switches on with the account's credits */
+async function ready(r){acct=await Promise.race([window.__s88acct||Promise.resolve(null),new Promise(res=>setTimeout(()=>res(null),6000))]).catch(()=>null);rom=r;dispatchEvent(new CustomEvent('s88rom',{detail:r}));$('lt').textContent='버전을 고르세요';$('lp').textContent='클래식은 원본 기판 화면과 소리 그대로, 리마스터는 라스베이거스 스타일 새 화면과 새 효과음, 3D 오락실은 오락기 앞에 앉아 브라운관으로 하는 클래식이에요. 게임 중에도 아래 화면 버튼으로 바꿀 수 있어요.';$('pick').hidden=true;$('modes').hidden=false;$(want3d?'goA':mode==='classic'?'goC':'goR').focus();titleReady()}
 function fitCanvas(){if(mode==='classic'){if(C.width!==2048){C.width=2048;C.height=1536}C.style.aspectRatio='4/3'}else{if(C.width!==2560){C.width=2560;C.height=1440}C.style.aspectRatio='16/9'}}
 function setMode(v){const a=v==='arcade';if(a)v='classic';if(v==='classic'&&M){try{spinStop()}catch(_){}try{musicStop()}catch(_){}}mode=v;fitCanvas();try{localStorage.setItem('s88mode',a?'arcade':v)}catch(_){}
  $('bMode').textContent='화면: '+(a?'3D 오락실':v==='classic'?'클래식':'리마스터');if(a)enter3d();else if(view3d)exit3d()}
@@ -262,8 +264,17 @@ function buildPal(r){const lut=Array.from({length:16},(_,i)=>Math.round(255*Math
  for(let k=0;k<2;k++)for(let i=0;i<256;i++)pal[k][i]=0xff000000|lut[r[PARTS[3+3*k]][i]&15]|(lut[r[PARTS[4+3*k]][i]&15]<<8)|(lut[r[PARTS[5+3*k]][i]&15]<<16);
  cab=Uint32Array.from(pal[1],cabinet)}
 function prep(r){if(fg)return;fg=decode(r[PARTS[1]]);reels=decode(r[PARTS[2]]);buildPal(r)}
+/* Battery-backed memory: like a cabinet that is switched off at closing time, the board keeps its credits and books
+   between visits. Saved in this browser every few seconds and when the page is left. */
+const NV_KEY='s88nv';
+const loadNv=()=>{try{const s=JSON.parse(localStorage.getItem(NV_KEY)||'null');return s&&s.v===1&&typeof s.ram==='string'?s:null}catch{return null}};
+function saveNv(){if(!M||acct)return;try{localStorage.setItem(NV_KEY,JSON.stringify(M.snapshot()))}catch(_){}}
+addEventListener('pagehide',saveNv);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNv()});
+window.__s88newBoard=()=>{try{localStorage.removeItem(NV_KEY)}catch(_){}M=null;location.reload()};
 function boot(r){
- prep(r);M=new Seoul88(r[PARTS[0]],{arcade:true,record:true});for(let i=0;i<100;i++)M.step();pulse('coin');$('load').hidden=true;$('c').focus?.();
+ /* an account board comes from the server (null: the account's first game); a guest board from this browser */
+ const nv=acct?acct.snapshot:loadNv();window.__s88kind=acct?'acct':'guest';
+ prep(r);M=new Seoul88(r[PARTS[0]],{arcade:true,record:true,resume:nv});for(let i=0;i<100;i++)M.step();if(!nv)pulse('coin');dispatchEvent(new CustomEvent('s88boot',{detail:window.__s88kind}));$('load').hidden=true;$('c').focus?.();
  $('info').textContent='BET 또는 MAX를 누르고 START. 판이 끝나면 릴을 눌러 HOLD할 수 있어요.';
 }
 
@@ -571,6 +582,7 @@ function loop(t){requestAnimationFrame(loop);const t0=performance.now();if(!M){c
  if(steps&&view3d&&M2)drawSide();
  if(steps){drawNative(M.mem);if(mode==='classic')present();else drawRemaster(t);if(t-lastInfo>250){lastInfo=t;const m=M.mem;$('info').textContent='CREDIT '+(parseInt((m[0xf800]*65536+m[0xf801]*256+m[0xf802]).toString(16),10)||0)+' · BET '+bcd(m[0xf8a1])}}
  if(M.jackpotAt>=0&&M.jackpotAt!==jpSeen){jpSeen=M.jackpotAt;jackpotFx(M.win)}
+ if(steps&&M.frame%300<steps)saveNv();
  watchCost(t0);
 }
 requestAnimationFrame(loop);

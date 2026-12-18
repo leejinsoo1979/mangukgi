@@ -37,6 +37,16 @@ const SCHEMA = [
   `alter table s88_rom add column if not exists parts text`,
   /* secrets the server makes for itself, so nothing has to be typed into the Vercel settings */
   `create table if not exists s88_config (key text primary key, value text not null)`,
+  /* each player's own cabinet: the memory a session started from (base), where the last verified save left it (last) */
+  `create table if not exists s88_boards (
+     user_id bigint primary key references s88_users(id), base_hash text not null, base text, sess_frames int not null default 0,
+     last text not null, last_hash text not null, credits int not null, keyed_in int not null, net int not null, peak int not null,
+     play_frames bigint not null default 0, updated_at timestamptz not null default now())`,
+  `create index if not exists s88_boards_peak on s88_boards (peak desc, updated_at)`,
+  /* the whole board at the last save of the session in progress, so the next save replays only what came after */
+  `alter table s88_boards add column if not exists ck text`,
+  /* the device that switched the account's board on last; only it may save (a newer login takes over, like a game portal) */
+  `alter table s88_users add column if not exists board_lease text`,
 ];
 
 async function migrate(d: Db) { for (const q of SCHEMA) await d.query(q); }
