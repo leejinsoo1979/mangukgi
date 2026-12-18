@@ -21,6 +21,9 @@ const img=lctx.createImageData(1024,448),out=new Uint32Array(img.data.buffer),pi
 let fg,reels,pal;
 function decode(b){const plane=b.length/4,o=new Uint8Array(plane*8);for(let i=0;i<plane;i++)for(let x=0;x<8;x++)for(let p=0;p<4;p++)o[i*8+x]|=((b[(3-p)*plane+i]>>(7-x))&1)<<p;return o}
 const perm=p=>(p&3)|((p&8)>>1)|((p&4)<<1);
+/* The text layer's graphics ROM orders its bit planes differently from the reel ROMs: bits 0-1 are swapped as well.
+   Read like the reels, the paytable flags and the double-up cards came out in the wrong, washed-out colours. */
+const fgPerm=p=>((p&1)<<1)|((p&2)>>1)|((p&4)<<1)|((p&8)>>1);
 let cab;/* v8 cabinet palette: slightly richer reds, blues and golds on the reel layer */
 function cabinet(color){let r=color&255,g=(color>>>8)&255,b=(color>>>16)&255;
  if(r>=105&&r>1.6*g&&r>1.6*b){r=Math.min(255,Math.round(r*1.24+9));g=Math.max(20,g);b=Math.max(10,b)}
@@ -41,7 +44,7 @@ function drawNative(m){
    const reveal=y>=65&&y<181&&c>=9&&c<=62&&(c-9)%11<10;
    for(let x=0;x<8;x++){
     const f=fever&&y>=16&&y<24&&(fa===0xe1||fa===0xe3)?0:fg[fo+x],p2=v2===255?0:reels[o2+x],p1=v1===255?0:reels[o1+x],r=reveal?reels[ro+x]:0,p3=v3===255||y>=30?0:reels[o3+x];
-    let fc=pal[0][(fa&15)*16+perm(f)];if(y>=44&&y<58&&c>=9&&f===2&&(fa&15)===0)fc=0xff9a613c;
+    let fc=pal[0][(fa&15)*16+fgPerm(f)];if(y>=44&&y<58&&c>=9&&f===2&&(fa&15)===0)fc=0xff9a613c;
     const dg=p2&&a2===240?(p2===14?0xffe7e9e8:p2===12?0xff92999a:pal[1][a2+perm(p2)]):pal[1][a2+perm(p2)];
     pix[y*512+c*8+x]=f?fc:p2?dg:p1?pal[1][a1+perm(p1)]:r?(mode==='classic'||(fever&&edge(r))?pal[1][(ra&15)*16+perm(r)]:cab[(ra&15)*16+perm(r)]):p3?pal[1][(a3&15)*16+perm(p3)]:0xff000000}}}
  if(m[0xf2ea]===0x19&&(m[0xf8a5]|m[0xf8a6]|m[0xf8a7])){
@@ -251,9 +254,14 @@ try{const t=document.createElement('canvas');if(Arcade3D&&(t.getContext('webgl2'
 /* the owner's own devices: board data fetched from the owner's server (src/online) */
 window.__s88useRom=async parts=>{const r=check(parts);await remember(r);ready(r)};
 
-function prep(r){if(fg)return;fg=decode(r[PARTS[1]]);reels=decode(r[PARTS[2]]);pal=[new Uint32Array(256),new Uint32Array(256)];
- for(let k=0;k<2;k++)for(let i=0;i<256;i++)pal[k][i]=0xff000000|(r[PARTS[3+3*k]][i]*17)|(r[PARTS[4+3*k]][i]*17<<8)|(r[PARTS[5+3*k]][i]*17<<16);
+/* Colour: each palette entry is 4 bits per channel from the PROMs. An arcade CRT shows the middle steps darker than a
+   modern screen does with the same steps spread evenly, so colours there were deeper. CRT_GAMMA bends the 16 steps
+   the way such a tube does (1 = evenly spread). */
+let CRT_GAMMA=1;
+function buildPal(r){const lut=Array.from({length:16},(_,i)=>Math.round(255*Math.pow(i/15,CRT_GAMMA)));pal=[new Uint32Array(256),new Uint32Array(256)];
+ for(let k=0;k<2;k++)for(let i=0;i<256;i++)pal[k][i]=0xff000000|lut[r[PARTS[3+3*k]][i]&15]|(lut[r[PARTS[4+3*k]][i]&15]<<8)|(lut[r[PARTS[5+3*k]][i]&15]<<16);
  cab=Uint32Array.from(pal[1],cabinet)}
+function prep(r){if(fg)return;fg=decode(r[PARTS[1]]);reels=decode(r[PARTS[2]]);buildPal(r)}
 function boot(r){
  prep(r);M=new Seoul88(r[PARTS[0]],{arcade:true,record:true});for(let i=0;i<100;i++)M.step();pulse('coin');$('load').hidden=true;$('c').focus?.();
  $('info').textContent='BET 또는 MAX를 누르고 START. 판이 끝나면 릴을 눌러 HOLD할 수 있어요.';
@@ -527,6 +535,22 @@ function sfxWatch(){if(!audio||audio.state!=='running')return;sfxInit();const m=
  if(S.msg!==P.msg&&/LOST/.test(S.msg))[392,330,262].forEach((f,i)=>tone(f,.3,'triangle',.12,i*.12));
 }
 
+/* ---------- 128x jackpot: six double-up wins in a row (house rule, worked out in src/emu so the server agrees) ---------- */
+let jpSeen=-1;
+function jackpotFx(amount){
+ let el=$('jp');
+ if(!el){el=document.createElement('div');el.id='jp';el.setAttribute('role','status');el.innerHTML='<div class="jpbox"><b>JACKPOT</b><em>6연승 ×128</em><span></span></div>';document.body.append(el)}
+ el.querySelector('span').textContent=amount.toLocaleString();
+ el.classList.remove('on');void el.offsetWidth;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),5500);
+ for(let i=0;i<70;i++){const c=document.createElement('i');c.className='jpcoin';c.style.left=(Math.random()*100)+'vw';
+  c.style.animationDelay=(Math.random()*1.4).toFixed(2)+'s';c.style.animationDuration=(1.5+Math.random()*1.5).toFixed(2)+'s';el.append(c);setTimeout(()=>c.remove(),5000)}
+ fanfare()}
+function fanfare(){if(!audio||audio.state!=='running')return;const t0=audio.currentTime+.03,out=audio.createGain();out.gain.value=.2;out.connect(audio.destination);
+ const note=(f,at,d,type='square',v=.5)=>{const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t0+at);g.gain.linearRampToValueAtTime(v,t0+at+.012);g.gain.exponentialRampToValueAtTime(.001,t0+at+d);o.connect(g).connect(out);o.start(t0+at);o.stop(t0+at+d+.05)};
+ [523,659,784,1047,784,1047,1319,1568].forEach((f,i)=>note(f,i*.09,.24));
+ [1047,1319,1568,2093].forEach(f=>note(f,.78,1.8,'triangle',.32));
+ for(let i=0;i<28;i++)note(1700+((i*367)%1500),1.05+i*.07,.13,'sine',.22)}
+
 /* ---------- main loop (60 frames per second) ----------
    The board runs 60 frames a second whatever the screen does. Browsers time animation frames with a little jitter;
    counting that jitter as real time makes some screen frames run 2 board frames and the next none, and the reels
@@ -546,6 +570,7 @@ function loop(t){requestAnimationFrame(loop);const t0=performance.now();if(!M){c
  if(turbo||heldFast()){for(let k=0;k<40&&counting();k++){applyInputs();M.step();trackCredit();if(mode!=='classic')sfxWatch();steps++}if(!counting())turbo=false}
  if(steps&&view3d&&M2)drawSide();
  if(steps){drawNative(M.mem);if(mode==='classic')present();else drawRemaster(t);if(t-lastInfo>250){lastInfo=t;const m=M.mem;$('info').textContent='CREDIT '+(parseInt((m[0xf800]*65536+m[0xf801]*256+m[0xf802]).toString(16),10)||0)+' · BET '+bcd(m[0xf8a1])}}
+ if(M.jackpotAt>=0&&M.jackpotAt!==jpSeen){jpSeen=M.jackpotAt;jackpotFx(M.win)}
  watchCost(t0);
 }
 requestAnimationFrame(loop);

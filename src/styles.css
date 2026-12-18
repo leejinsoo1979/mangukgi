@@ -127,3 +127,18 @@ dialog.rank::backdrop{background:#000a;backdrop-filter:blur(3px)}
 .stoast.owner button{border:1px solid #5d514a;background:#2a2522;color:#e9e2d2;border-radius:8px;padding:6px 10px;cursor:pointer}
 
 #perf{position:fixed;left:8px;top:8px;z-index:9999;padding:4px 8px;border-radius:6px;background:#000c;color:#9f9;font:12px ui-monospace,monospace;pointer-events:none}
+
+/* ---------- 128x jackpot ---------- */
+#jp{position:fixed;inset:0;z-index:9000;pointer-events:none;display:none;overflow:hidden}
+#jp.on{display:block;animation:jpflash .35s steps(2) 6}
+@keyframes jpflash{0%{background:#ffd23a33}50%{background:#ff2a6a22}}
+#jp .jpbox{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;padding:4vh 6vw;border-radius:40px;background:radial-gradient(closest-side,#000d,#0009 70%,#0000);animation:jppop .6s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes jppop{from{transform:translate(-50%,-50%) scale(.2);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+#jp b{display:block;font:400 clamp(44px,10vw,120px)/1 "Press Start 2P",monospace;color:#ffe066;letter-spacing:.04em;
+  text-shadow:0 0 6px #fff,0 0 18px #ffb800,0 0 42px #ff6a00,0 6px 0 #b4330a;animation:jpglow .25s steps(2) infinite}
+@keyframes jpglow{50%{color:#fff6c8;text-shadow:0 0 10px #fff,0 0 28px #ffde00,0 0 60px #ff2a6a,0 6px 0 #b4330a}}
+#jp em{display:block;margin-top:18px;font:800 clamp(20px,3.6vw,40px)/1.2 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;font-style:normal;color:#fff;text-shadow:0 0 12px #ff2a6a,0 3px 0 #000}
+#jp span{display:block;margin-top:14px;font:400 clamp(28px,6vw,72px)/1 "Press Start 2P",monospace;color:#7dffb0;text-shadow:0 0 14px #00ff8a,0 4px 0 #064}
+#jp .jpcoin{position:absolute;top:-6vh;width:2.6vw;height:2.6vw;min-width:16px;min-height:16px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff7c0,#ffd23a 40%,#c48a00 70%,#7a5200);box-shadow:0 0 8px #ffcc0099;animation:jpfall linear both}
+@keyframes jpfall{to{transform:translateY(115vh) rotateY(720deg)}}

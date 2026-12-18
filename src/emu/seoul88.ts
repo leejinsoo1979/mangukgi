@@ -35,9 +35,12 @@ export interface PlayLog {
   stops: number[];
 }
 
-/* This board has DIPSW5 baked in as the constant 0xE6 (W-UP VERY DIFFICULT) at these two places.
-   0x66 is W-UP NORMAL, the same as flipping switches 7-8 of DIPSW5 on a real board. */
-const WUP_AT = [0x1261, 0x1880], WUP_ROM = 0xe6, WUP_NORMAL = 0x66;
+/* This board has DIPSW5 baked in as the constant 0xE6 (W-UP VERY DIFFICULT, W-UP LIMIT NONE) at these two places.
+   0x6E is W-UP NORMAL with W-UP LIMIT 6TIMES, the same as flipping switches 4 and 7-8 of DIPSW5 on a real board:
+   the double-up game ends after six wins in a row and the score is paid out. */
+const WUP_AT = [0x1261, 0x1880], WUP_ROM = 0xe6, WUP_ARCADE = 0x6e;
+/** House rule of this game: the sixth double-up win in a row pays 128 times the score it started from (the board pays 64). */
+export const JACKPOT_WINS = 6;
 /* A wiped board has taken no money, so its payout pool (0xF8C3, worked out on every HOLD start as 50% of the money
    keyed in minus the credits held) stays 0 and it loses every double-up on purpose. A cabinet that has been running
    in an arcade has 1,000,000 credits keyed in (0xF815) and the pool the board itself works out from that. */
@@ -60,13 +63,18 @@ export class Seoul88 {
   private seeded = 0;
   /** best net winnings so far, sampled exactly as scoreSession() does (recording boards only) */
   peakNet = 0;
+  /** double-up wins in a row in the current double-up game, and the frame of the last 128x jackpot */
+  dblWins = 0;
+  jackpotAt = -1;
+  private stable = 0;
+  private lastWin = -1;
 
   constructor(program: Uint8Array, opts: BoardOptions = {}) {
     this.mem.set(program);
     this.port[0x1f] = DIP_1F;
     this.arcade = !!opts.arcade;
     this.log = opts.record ? {v: 1, frames: 0, ports: [], stops: []} : null;
-    if (this.arcade && WUP_AT.every(a => this.mem[a] === WUP_ROM)) WUP_AT.forEach(a => this.mem[a] = WUP_NORMAL);
+    if (this.arcade && WUP_AT.every(a => this.mem[a] === WUP_ROM)) WUP_AT.forEach(a => this.mem[a] = WUP_ARCADE);
     this.cpu = Z80({
       mem_read: a => { a &= 65535; return this.bank === 7 && a >= 0xc000 && a < 0xd000 ? this.audioRAM[a - 0xc000] : this.mem[a]; },
       mem_write: (a, v) => { a &= 65535; if (this.bank === 7 && a >= 0xc000 && a < 0xd000) this.audioRAM[a - 0xc000] = v; else if (a >= 0xc000) this.mem[a] = v; },
@@ -93,6 +101,7 @@ export class Seoul88 {
     let n = 0;
     while (this.cyc < 100000 && n++ < 40000) this.cyc += this.cpu.run_instruction();
     this.frame++;
+    if (this.arcade) this.watchDouble();
     if (this.log) { this.log.frames = this.frame; if (this.frame % 6 === 0) { const n = this.net; if (n > this.peakNet) this.peakNet = n; } }
   }
 
@@ -103,6 +112,26 @@ export class Seoul88 {
     let k = 0;
     for (let i = 0; i < 5; i++) { const v = this.mem[0xf20a + i]; if (v) { this.mem[0xf20a + i] = Math.min(v, 6 + k * 2); k++; } }
   }
+
+  /* A double-up win shows as the score jumping, from one frame to the next, to exactly twice the value it had been
+     resting at. The resting value is taken only once the score has held still for a frame, so a value caught halfway
+     through being written never counts. The jackpot is added on that same frame, before the board starts paying out. */
+  private watchDouble() {
+    const st = this.mem[0xf2ea], w = this.win;
+    if (st !== 10 && st !== 11) { this.dblWins = 0; this.stable = 0; this.lastWin = w; return; }
+    if (w !== this.lastWin) {
+      if (this.stable > 0 && w === this.stable * 2) {
+        if (++this.dblWins === JACKPOT_WINS) { this.win = w * 2; this.jackpotAt = this.frame; }
+        this.stable = this.win;
+      }
+    } else if (w !== this.stable) this.stable = w;
+    if (w === 0) { this.dblWins = 0; this.stable = 0; }
+    this.lastWin = this.win;
+  }
+
+  /** the score on the table (0xF8A5, 6 BCD digits) */
+  get win() { return parseInt(Array.from(this.mem.slice(0xf8a5, 0xf8a8), v => v.toString(16).padStart(2, '0')).join(''), 10) || 0; }
+  set win(v: number) { const d = String(Math.min(999999, v)).padStart(6, '0'); for (let i = 0; i < 3; i++) this.mem[0xf8a5 + i] = parseInt(d.slice(i * 2, i * 2 + 2), 16); }
 
   private seedBooks() {
     const zero = (a: number) => this.mem.slice(a, a + 6).every(v => !v);
